@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "title": "Why your code crawls when it fits in RAM",
+  "theme": {
+    "background": "#0A0D18",
+    "surface": "#121728",
+    "text": "#F5F1E6",
+    "muted": "#A3A9BD",
+    "accent": "#F6C453",
+    "accent2": "#6CB4EE",
+    "font": "Inter",
+    "heading": "Sora",
+    "style": "spotlight",
+    "pack": "keynote",
+    "grade": "cinematic",
+    "art": {
+      "mood": "luminous, precise, calm",
+      "palette": "deep navy black, warm gold light, cool blue shadow",
+      "subjects": "glowing vectors, geometric constructions, chalk-like curves, layered grids, abstract data forms",
+      "avoid": "stock people, offices, clip-art, neon clutter, text baked into images",
+      "grade": "cinematic"
+    }
+  },
+  "slides": [
+    {
+      "layout": "cover",
+      "kicker": "Systems · 10 minutes",
+      "title": "Why your code crawls when it fits in RAM",
+      "subtitle": "A cache story in four memory levels"
+    },
+    {
+      "layout": "statement",
+      "kicker": "The puzzle",
+      "title": "Your CPU never reads one byte alone",
+      "highlight": "one byte",
+      "body": "Every load fetches a 64-byte block called a cache line.",
+      "notes": "Here is the counterintuitive part. When your code reads a single byte from memory, the CPU does not fetch that byte alone. It fetches a whole block called a cache line. On almost every modern CPU that block is 64 bytes. This one hardware decision explains why two loops that touch the same number of elements can run at very different speeds. Keep that block in mind for the next few slides as we follow one load down the memory hierarchy."
+    },
+    {
+      "layout": "diagram",
+      "kicker": "The route",
+      "title": "One miss falls through four memory levels",
+      "diagram": {
+        "kind": "flow",
+        "direction": "right",
+        "nodes": [
+          { "id": "core", "label": "CPU core", "body": "Executes the load", "icon": "cpu" },
+          { "id": "l1", "label": "L1 cache", "body": "32 KB, fastest", "icon": "layers" },
+          { "id": "l2", "label": "L2 cache", "body": "256 KB, per core", "icon": "layers" },
+          { "id": "l3", "label": "L3 cache", "body": "Shared across cores", "icon": "database" },
+          { "id": "ram", "label": "Main memory", "body": "Large but slow", "icon": "server", "tag": "~200 cycles" }
+        ],
+        "edges": [
+          { "from": "core", "to": "l1", "label": "load" },
+          { "from": "l1", "to": "l2", "label": "miss" },
+          { "from": "l2", "to": "l3", "label": "miss" },
+          { "from": "l3", "to": "ram", "label": "miss" }
+        ],
+        "highlight": "ram"
+      },
+      "notes": "Follow a load from the core outward. The CPU first checks its closest cache, L1, which is tiny and measured in cycles. A miss drops to L2 and then to L3, where the cache is larger and shared between cores. If all three miss, the request leaves the chip for main memory or DRAM. Each step buys capacity at the price of latency. The highlighted box is where the real penalty lives."
+    },
+    {
+      "layout": "stats",
+      "tone": "light",
+      "kicker": "The trade-off",
+      "title": "Each level trades size for speed",
+      "stats": [
+        { "value": "32 KB", "label": "L1 per core" },
+        { "value": "256 KB", "label": "L2 per core" },
+        { "value": "8 MB", "label": "L3 shared" },
+        { "value": "16 GB", "label": "laptop DRAM" }
+      ],
+      "sources": [
+        { "title": "Patterson & Hennessy, Computer Organization and Design, 5th ed., memory hierarchy chapter" }
+      ],
+      "notes": "These are the typical sizes you will meet on a modern laptop or server. L1 is around 32 kilobytes per core, L2 around 256 kilobytes, L3 several megabytes shared by the chip, and DRAM tens of gigabytes. The exact numbers vary by CPU, but the shape does not: closer memory is smaller, and larger memory is farther away. That trade-off is the whole reason a memory hierarchy exists."
+    },
+    {
+      "layout": "statement",
+      "kicker": "The unit",
+      "title": "Memory moves in 64-byte cache lines",
+      "highlight": "64-byte cache lines",
+      "body": "Miss once, and the next 63 bytes arrive with the line.",
+      "notes": "The cache does not track individual bytes. It moves blocks called cache lines, 64 bytes wide on x86-64. When a miss happens, the memory system brings in the whole line. If your program is about to read the next bytes in that line, they are already there and the access looks almost free. If it jumps to a different line every time, you pay the full latency for one useful byte."
+    },
+    {
+      "layout": "table",
+      "tone": "light",
+      "kicker": "Access patterns",
+      "title": "Row-major and column-major touch memory differently",
+      "table": {
+        "columns": ["Walk", "What the CPU fetches", "Effect on large grids"],
+        "rows": [
+          ["Row-major", "Every byte of each line", "Prefetcher helps; fast"],
+          ["Column-major", "One value per line", "Most of each line wasted"],
+          ["Best habit", "Measure your real access pattern", "Rewrite layout, then retest"]
+        ],
+        "highlight": 2
+      },
+      "notes": "Here is the same idea as a decision table. A row-major walk touches consecutive bytes, so every cache line it pulls in gets used completely. The hardware prefetcher also notices the stream and fetches ahead. A column-major walk jumps by a whole row on each access, so it uses one value from each 64-byte line and wastes the rest. On small matrices both are fast; the gap opens as the data outgrows the caches."
+    },
+    {
+      "layout": "diagram",
+      "kicker": "Spatial locality",
+      "title": "A row-major walk uses each line fully",
+      "diagram": {
+        "kind": "flow",
+        "direction": "right",
+        "nodes": [
+          { "id": "req", "label": "a[0][0]", "body": "Cold miss", "icon": "cpu" },
+          { "id": "line0", "label": "Fetch line 0", "body": "64 bytes in", "icon": "layers" },
+          { "id": "hits", "label": "Next 7 reads", "body": "All hits", "icon": "zap" },
+          { "id": "line1", "label": "Line 1", "body": "New miss", "icon": "database" }
+        ],
+        "edges": [
+          { "from": "req", "to": "line0", "label": "miss" },
+          { "from": "line0", "to": "hits", "label": "locality" },
+          { "from": "hits", "to": "line1", "label": "next line" }
+        ],
+        "highlight": "hits"
+      },
+      "notes": "Watch what happens during one row-major pass. The first request to the first element misses and brings in the first line. The next several reads hit that same line, so they cost almost nothing. When the index crosses the line boundary, a new line is fetched. The pattern repeats. That is spatial locality in action: the hardware is not clever about your algorithm, it is just betting that nearby addresses will be used soon."
+    },
+    {
+      "layout": "bignumber-story",
+      "kicker": "The bet",
+      "title": "One cache line is a bet on spatial locality",
+      "story": {
+        "value": "64",
+        "label": "bytes fetched for one byte request",
+        "before": { "value": "1", "label": "byte your code asked for" },
+        "after": { "value": "64", "label": "bytes that arrive with it" },
+        "proof": "The hardware bets that the next bytes will be used soon."
+      },
+      "sources": [
+        { "title": "Intel 64 and IA-32 Architectures Optimization Reference Manual, cache-lines section" }
+      ],
+      "notes": "So the hardware makes a bet. You ask for one byte and receive 64. That bet pays off spectacularly when your data is laid out so that neighboring bytes are used together, and it hurts when every access lands in a different line. This is also why compact structs and array-of-structs versus struct-of-arrays decisions show up in performance work far more often than instruction tweaks."
+    },
+    {
+      "layout": "chart",
+      "kicker": "The gap",
+      "title": "DRAM is about eighty times slower than L1",
+      "body": "Typical access latency by memory level, in nanoseconds. [1]",
+      "chart": {
+        "type": "bar",
+        "labels": ["L1", "L2", "L3", "DRAM"],
+        "series": [{ "name": "Latency", "values": [1, 4, 12, 80] }],
+        "unit": "ns",
+        "highlight": 3,
+        "callouts": [{ "at": "DRAM", "text": "About 200 cycles on a miss" }]
+      },
+      "sources": [
+        { "title": "Patterson & Hennessy, Computer Organization and Design, 5th ed., memory hierarchy chapter" }
+      ],
+      "notes": "These numbers are approximate and vary by processor, but the shape is stable. An L1 hit takes around a nanosecond, L2 a few nanoseconds, L3 roughly a dozen, and a DRAM access around eighty nanoseconds, or a couple hundred cycles. At three gigahertz, two hundred cycles is enough for hundreds of instructions. That gap is why a cache miss can dominate a loop even when the arithmetic looks trivial."
+    },
+    {
+      "layout": "features",
+      "kicker": "Apply it",
+      "title": "Four habits keep your loops cache-friendly",
+      "items": [
+        { "icon": "layers", "title": "Walk in memory order", "body": "Loop over the last index so consecutive reads share one cache line." },
+        { "icon": "package", "title": "Pack hot fields", "body": "Keep values used together inside one compact struct." },
+        { "icon": "gauge", "title": "Shrink the hot set", "body": "If the inner loop fits in L1, most misses disappear." },
+        { "icon": "eye", "title": "Profile before rewriting", "body": "Check cache-miss counters; let measurements pick the layout." }
+      ],
+      "notes": "Here is how to apply the idea. First, walk memory in the order it is stored, so consecutive reads share a cache line. Second, pack fields that are used together into one compact struct. Third, keep the inner loop's working set small enough to stay near the core. Fourth, measure cache-miss counters before and after; data layout changes should be judged by measurements, not folklore. These four habits turn the hierarchy from a mystery into a checklist."
+    },
+    {
+      "layout": "poster",
+      "tone": "accent",
+      "kicker": "Remember this",
+      "title": "Speed is proximity",
+      "highlight": "proximity",
+      "posterStyle": "filled",
+      "subtitle": "Fast code keeps what it needs close.",
+      "notes": "If you remember one sentence from this video, make it this one: speed is proximity. Fast code keeps the data it needs close to the core, in registers, caches, and compact memory. Everything else, including loop order, struct layout, and tiling, is a way to keep that promise. In the next episode we will measure a real loop and watch the cache counters change."
+    },
+    {
+      "layout": "closing",
+      "title": "Next: measure your own cache misses",
+      "subtitle": "Profile one hot loop, compare row and column walks, and share what changed."
+    }
+  ]
+}

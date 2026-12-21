@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "title": "HTTP/3 in 100 seconds",
+  "theme": {
+    "background": "#08090A",
+    "surface": "#111214",
+    "text": "#F7F8F8",
+    "muted": "#8A8F98",
+    "accent": "#22D3EE",
+    "accent2": "#A3E635",
+    "font": "Inter",
+    "heading": "Space Grotesk",
+    "style": "grid",
+    "pack": "nightshift",
+    "grade": "brand",
+    "art": {
+      "mood": "electric, sharp, fast",
+      "palette": "near-black, cyan glow, lime highlight, cold terminal light",
+      "subjects": "terminals, code editors, server racks, cables, keyboards, hardware close-ups",
+      "avoid": "stock business people, whiteboards with clip-art, cheesy lightbulbs, glossy robots",
+      "grade": "brand"
+    }
+  },
+  "slides": [
+    {
+      "layout": "cover",
+      "kicker": "Web protocols · 100 seconds",
+      "title": "HTTP/3 in 100 seconds",
+      "subtitle": "Same web, new transport under the hood"
+    },
+    {
+      "layout": "statement",
+      "kicker": "The bottleneck",
+      "title": "HTTP/3 fixes one specific bottleneck",
+      "highlight": "one specific bottleneck",
+      "body": "TCP's strict ordering blocks every stream behind one lost packet.",
+      "notes": "HTTP/3 is not a new API and it is not a rewrite of your website. It fixes one specific problem. In HTTP over TCP, all streams share one ordered byte stream. If one packet is lost, the transport holds back every stream until that packet is retransmitted. HTTP/3 moves to QUIC over UDP, where each stream has its own ordering. A loss in one stream no longer freezes the others. Everything else about HTTP stays familiar."
+    },
+    {
+      "layout": "stats",
+      "tone": "light",
+      "kicker": "Three numbers",
+      "title": "QUIC makes connections cheaper and streams independent",
+      "stats": [
+        { "value": "1 RTT", "label": "typical initial QUIC handshake before data" },
+        { "value": "0", "label": "streams stalled by a loss in another stream" },
+        { "value": "UDP", "label": "transport QUIC runs on, so it ships in user space" }
+      ],
+      "sources": [
+        { "title": "RFC 9000, QUIC: A UDP-Based Multiplexed and Secure Transport", "url": "https://www.rfc-editor.org/rfc/rfc9000" },
+        { "title": "RFC 9114, HTTP/3", "url": "https://www.rfc-editor.org/rfc/rfc9114" }
+      ],
+      "notes": "Three facts carry the whole protocol. First, QUIC usually completes its initial handshake in one round trip, because transport setup and TLS 1.3 keys travel together. Second, stream multiplexing happens inside QUIC, so a packet loss only delays the stream it belongs to. Third, QUIC runs over UDP in user space, which lets browser and server teams ship transport improvements without waiting for operating system kernels. Resumed connections can even use zero round trips, with trade-offs."
+    },
+    {
+      "layout": "diagram",
+      "kicker": "Inside one connection",
+      "title": "QUIC carries independent streams over one connection",
+      "diagram": {
+        "kind": "hub",
+        "nodes": [
+          { "id": "quic", "label": "QUIC connection", "body": "UDP + TLS 1.3", "icon": "network" },
+          { "id": "s1", "label": "Stream 1 · HTML", "body": "Frames arrive in order", "icon": "file" },
+          { "id": "s2", "label": "Stream 2 · CSS", "body": "Loss here stalls only stream 2", "icon": "code" },
+          { "id": "s3", "label": "Stream 3 · image", "body": "Keeps flowing meanwhile", "icon": "layers" },
+          { "id": "keys", "label": "TLS 1.3 keys", "body": "Encrypted by default", "icon": "lock" }
+        ],
+        "highlight": "s2"
+      },
+      "notes": "Picture one encrypted QUIC connection as a shared pipe. Inside it, each request and response gets its own numbered stream. Streams are lightweight: opening one does not require a new handshake or a new socket. When a packet belonging to the CSS stream is lost, only that stream waits for retransmission. The HTML stream and the image stream keep delivering. That is the core difference from HTTP/2, where everything rode on one ordered TCP byte stream."
+    },
+    {
+      "layout": "device",
+      "kicker": "The visual",
+      "title": "Each stream gets its own delivery lane",
+      "body": "A lost packet in CSS no longer stalls the image beside it.",
+      "image": "public/generated/http3-streams.svg",
+      "alt": "diagram of three QUIC streams where one stalled stream does not block the others",
+      "imageWhy": "Shows independent stream delivery visually, the core of the slide's claim.",
+      "device": { "kind": "browser" },
+      "notes": "Look at the three lanes. Stream one and stream three move smoothly across the connection. Stream two hits a lost packet in the middle, marked with an X, and only that lane pauses for retransmission. In HTTP over TCP, the whole pipe would stop at that gap, and the HTML and image data behind it would wait too. This lane picture is the entire reason HTTP/3 exists on lossy mobile networks."
+    },
+    {
+      "layout": "bignumber-story",
+      "kicker": "Before and after",
+      "title": "QUIC saves one round trip before data flows",
+      "story": {
+        "value": "1",
+        "label": "round trip for QUIC and TLS 1.3 together",
+        "before": { "value": "2", "label": "round trips: TCP first, then TLS 1.3" },
+        "after": { "value": "1", "label": "round trip: transport and keys together" },
+        "proof": "Transport setup and TLS 1.3 keys travel in the same first flight."
+      },
+      "sources": [
+        { "title": "RFC 9000, QUIC: A UDP-Based Multiplexed and Secure Transport", "url": "https://www.rfc-editor.org/rfc/rfc9000" },
+        { "title": "RFC 9114, HTTP/3", "url": "https://www.rfc-editor.org/rfc/rfc9114" }
+      ],
+      "notes": "Compare the handshakes directly. HTTP/2 runs inside TLS over TCP, so a new connection usually pays one round trip for TCP and another for TLS 1.3 before the first byte of application data. QUIC carries its transport handshake and TLS 1.3 keys in the same exchange, so the first data can arrive after one round trip, and resumed connections can use zero round trips. The cost is that QUIC runs in user space, so servers work harder per packet and middleboxes see encrypted transport headers."
+    },
+    {
+      "layout": "table",
+      "tone": "light",
+      "kicker": "Adoption",
+      "title": "Switch to HTTP/3 when flaky networks dominate",
+      "table": {
+        "columns": ["Situation", "HTTP/2", "HTTP/3"],
+        "rows": [
+          ["Lossy mobile network", "Stalled by one loss", "Only one stream waits"],
+          ["Long-lived connection", "TCP handshake", "Connection migration"],
+          ["Load balancers", "Mature tooling", "Proxy support needed"],
+          ["Packet inspection", "Clear TCP bytes", "Opaque QUIC headers"]
+        ],
+        "highlight": 2
+      },
+      "notes": "HTTP/3 helps most where packet loss is common: mobile networks, busy Wi-Fi, and long-distance connections. It also supports connection migration, so a phone moving from Wi-Fi to cellular can keep the same QUIC connection alive. But it is not free. QUIC uses more CPU on busy servers, load balancers need support, and network operators lose visibility into TCP headers because transport metadata is encrypted. Test it per audience rather than flipping everything at once."
+    },
+    {
+      "layout": "poster",
+      "tone": "accent",
+      "kicker": "Verdict",
+      "title": "Streams without the queue",
+      "highlight": "queue",
+      "posterStyle": "outline",
+      "subtitle": "HTTP/3 removes TCP's single-file delivery.",
+      "notes": "The one-line verdict is streams without the queue. HTTP/2 gave browsers many streams, but TCP still delivered them in one queue. HTTP/3 moves the queue out of the transport and gives each stream its own ordering, while keeping encryption mandatory. That is a narrow change with a real payoff on unreliable networks, and it explains why major sites advertise HTTP/3 through the Alt-Svc header."
+    },
+    {
+      "layout": "closing",
+      "title": "Try HTTP/3 behind one feature flag",
+      "subtitle": "Check the Alt-Svc header and measure real users before switching."
+    }
+  ]
+}
